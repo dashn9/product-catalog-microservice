@@ -1,0 +1,10 @@
+version: '3.8'
+
+services:
+  spanner-emulator:
+    image: gcr.io/cloud-spanner-emulator/emulator:latest
+    ports:
+      - "9010:9010"  # gRPC
+      - "9020:9020"  # REST
+    environment:
+      - SPANNER_EMULATOR_HOST=0.0.0.0:9010
