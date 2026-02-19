@@ -17,10 +17,11 @@ type Discount struct {
 // NewDiscountFromString validates and creates a Discount.
 // pctStr is the percentage as a decimal string e.g. "10.5" for 10.5%.
 func NewDiscountFromString(pctStr string, startDate, endDate time.Time) (*Discount, error) {
-	pct := new(big.Rat)
-	if _, ok := pct.SetString(pctStr); !ok {
+	f, ok := new(big.Float).SetPrec(256).SetString(pctStr)
+	if !ok {
 		return nil, ErrInvalidDiscountPercentage
 	}
+	pct, _ := f.Rat(nil)
 	if pct.Sign() <= 0 || pct.Cmp(big.NewRat(100, 1)) >= 0 {
 		return nil, ErrInvalidDiscountPercentage
 	}

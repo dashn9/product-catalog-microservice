@@ -38,12 +38,15 @@ import (
 	"product-catalog/internal/app/product/usecases/deactivate_product"
 	"product-catalog/internal/pkg/clock"
 	"product-catalog/internal/pkg/committer"
+	"product-catalog/internal/pkg/config"
 )
 
 var cpuProfileFile *os.File
 
 func TestMain(m *testing.M) {
-	if os.Getenv("SPANNER_EMULATOR_HOST") == "" {
+	config.Load()
+
+	if config.EnvOr("SPANNER_EMULATOR_HOST", "") == "" {
 		os.Exit(m.Run())
 	}
 
@@ -78,16 +81,16 @@ func TestMain(m *testing.M) {
 
 func skipIfNoEmulator(t testing.TB) {
 	t.Helper()
-	if os.Getenv("SPANNER_EMULATOR_HOST") == "" {
+	if config.EnvOr("SPANNER_EMULATOR_HOST", "") == "" {
 		t.Skip("SPANNER_EMULATOR_HOST not set — skipping stress test")
 	}
 }
 
 func newSpannerClient(t testing.TB) *spanner.Client {
 	t.Helper()
-	project := envOr("SPANNER_PROJECT", "test-project")
-	inst := envOr("SPANNER_INSTANCE", "test-instance")
-	db := envOr("SPANNER_DATABASE", "product-catalog")
+	project := config.EnvOr("SPANNER_PROJECT", "test-project")
+	inst := config.EnvOr("SPANNER_INSTANCE", "test-instance")
+	db := config.EnvOr("SPANNER_DATABASE", "product-catalog")
 	dsn := fmt.Sprintf("projects/%s/instances/%s/databases/%s", project, inst, db)
 
 	client, err := spanner.NewClient(context.Background(), dsn)
@@ -435,9 +438,3 @@ func BenchmarkListProductsWithCategoryFilter(b *testing.B) {
 	})
 }
 
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}

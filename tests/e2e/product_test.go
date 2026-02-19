@@ -3,7 +3,6 @@ package e2e_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	"product-catalog/internal/app/product/usecases/deactivate_product"
 	"product-catalog/internal/pkg/clock"
 	"product-catalog/internal/pkg/committer"
+	"product-catalog/internal/pkg/config"
 )
 
 type testEnv struct {
@@ -37,13 +37,15 @@ type testEnv struct {
 func setupTestEnv(t *testing.T) (*testEnv, func()) {
 	t.Helper()
 
-	if os.Getenv("SPANNER_EMULATOR_HOST") == "" {
+	config.Load()
+
+	if config.EnvOr("SPANNER_EMULATOR_HOST", "") == "" {
 		t.Skip("SPANNER_EMULATOR_HOST not set — skipping E2E test")
 	}
 
-	project := envOrDefault("SPANNER_PROJECT", "test-project")
-	inst := envOrDefault("SPANNER_INSTANCE", "test-instance")
-	db := envOrDefault("SPANNER_DATABASE", "product-catalog")
+	project := config.EnvOr("SPANNER_PROJECT", "test-project")
+	inst := config.EnvOr("SPANNER_INSTANCE", "test-instance")
+	db := config.EnvOr("SPANNER_DATABASE", "product-catalog")
 
 	dsn := fmt.Sprintf("projects/%s/instances/%s/databases/%s", project, inst, db)
 
@@ -236,9 +238,3 @@ func readOutboxEvents(t *testing.T, client *spanner.Client, aggregateID string) 
 	return types
 }
 
-func envOrDefault(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}

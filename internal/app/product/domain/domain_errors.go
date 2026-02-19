@@ -32,7 +32,7 @@ var (
 	ErrInvalidDiscountPeriod     = newErr("ERR_INVALID_DISCOUNT_PERIOD", codes.InvalidArgument, "discount end date must be after start date")
 	ErrDiscountNotValidNow       = newErr("ERR_DISCOUNT_NOT_VALID_NOW", codes.FailedPrecondition, "discount is not valid at the current time")
 	ErrInvalidDiscountPercentage = newErr("ERR_INVALID_DISCOUNT_PERCENTAGE", codes.InvalidArgument, "discount percentage must be > 0 and < 100")
-	ErrInvalidMoneyDenominator   = newErr("ERR_INVALID_MONEY_DENOMINATOR", codes.InvalidArgument, "money denominator cannot be zero")
+	ErrInvalidMoneyFormat        = newErr("ERR_INVALID_MONEY_FORMAT", codes.InvalidArgument, "invalid price: expected decimal string e.g. \"19.99\"")
 	ErrNegativeMoneyAmount       = newErr("ERR_NEGATIVE_MONEY_AMOUNT", codes.InvalidArgument, "money amount cannot be negative")
 	ErrProductNameRequired       = newErr("ERR_PRODUCT_NAME_REQUIRED", codes.InvalidArgument, "product name is required")
 	ErrProductCategoryRequired   = newErr("ERR_PRODUCT_CATEGORY_REQUIRED", codes.InvalidArgument, "product category is required")

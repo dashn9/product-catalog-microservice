@@ -14,10 +14,11 @@ type Money struct {
 
 // NewMoneyFromString creates a Money from a decimal string e.g. "19.99".
 func NewMoneyFromString(s string) (*Money, error) {
-	r := new(big.Rat)
-	if _, ok := r.SetString(s); !ok {
-		return nil, ErrInvalidMoneyDenominator
+	f, ok := new(big.Float).SetPrec(256).SetString(s)
+	if !ok {
+		return nil, ErrInvalidMoneyFormat
 	}
+	r, _ := f.Rat(nil)
 	if r.Sign() < 0 {
 		return nil, ErrNegativeMoneyAmount
 	}

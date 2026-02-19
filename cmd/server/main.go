@@ -11,17 +11,20 @@ import (
 	"google.golang.org/grpc"
 
 	"product-catalog/internal/pkg/clock"
+	"product-catalog/internal/pkg/config"
 	"product-catalog/internal/services"
 
 	productv1 "product-catalog/proto/product/v1/pb"
 )
 
 func main() {
+	config.Load()
+
 	var (
-		project  = flag.String("project", "test-project", "GCP project ID")
-		instance = flag.String("instance", "test-instance", "Spanner instance ID")
-		database = flag.String("database", "product-catalog", "Spanner database ID")
-		port     = flag.Int("port", 50051, "gRPC listen port")
+		project  = flag.String("project", config.EnvOr("SPANNER_PROJECT", "test-project"), "GCP project ID")
+		instance = flag.String("instance", config.EnvOr("SPANNER_INSTANCE", "test-instance"), "Spanner instance ID")
+		database = flag.String("database", config.EnvOr("SPANNER_DATABASE", "product-catalog"), "Spanner database ID")
+		port     = flag.Int("port", config.EnvIntOr("PORT", 50051), "gRPC listen port")
 	)
 	flag.Parse()
 
@@ -42,7 +45,6 @@ func main() {
 	handler := opts.ProductHandler()
 
 	grpcServer := grpc.NewServer()
-
 	productv1.RegisterProductServiceServer(grpcServer, handler)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
