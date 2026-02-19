@@ -26,7 +26,7 @@ func (r *ProductRepo) FindByID(ctx context.Context, id string) (*domain.Product,
 	row, err := r.client.Single().ReadRow(ctx, m_product.Table,
 		spanner.Key{id}, m_product.AllColumns)
 	if err != nil {
-		if spanner.ErrCode(err) == spanner.ErrCode(spanner.ToSpannerError(spanner.ErrNotFound)) {
+		if spanner.ErrCode(err) == spanner.ErrCode(spanner.ToSpannerError(spanner.ErrRowNotFound)) {
 			return nil, domain.ErrProductNotFound
 		}
 		return nil, err

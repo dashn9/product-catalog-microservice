@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package product.v1;
 
-option go_package = "github.com/example/product-catalog/gen/product/v1;productv1";
+option go_package = "product-catalog/gen/product/v1;productv1";
 
 import "google/protobuf/timestamp.proto";
 
@@ -87,8 +87,9 @@ message ListProductsRequest {
     int32  offset   = 3;
 }
 
+// normally a summary version should be created here
 message ListProductsReply {
-    repeated ProductSummaryProto products = 1;
+    repeated ProductProto products = 1;
 }
 
 message ProductProto {
@@ -103,14 +104,4 @@ message ProductProto {
     string status            = 9;
     google.protobuf.Timestamp created_at = 10;
     google.protobuf.Timestamp updated_at = 11;
-}
-
-message ProductSummaryProto {
-    string product_id       = 1;
-    string name             = 2;
-    string category         = 3;
-    string base_price       = 4;
-    string effective_price  = 5;
-    bool   has_discount     = 6;
-    string status           = 7;
-}
+}   

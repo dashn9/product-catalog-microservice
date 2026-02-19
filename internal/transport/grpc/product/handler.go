@@ -1,19 +1,21 @@
 package product
 
 import (
+	"product-catalog/internal/app/product/queries/get_product"
+	"product-catalog/internal/app/product/queries/list_products"
 	"product-catalog/internal/app/product/usecases/activate_product"
 	"product-catalog/internal/app/product/usecases/apply_discount"
 	"product-catalog/internal/app/product/usecases/create_product"
 	"product-catalog/internal/app/product/usecases/deactivate_product"
 	"product-catalog/internal/app/product/usecases/remove_discount"
 	"product-catalog/internal/app/product/usecases/update_product"
-	"product-catalog/internal/app/product/queries/get_product"
-	"product-catalog/internal/app/product/queries/list_products"
+	productv1 "product-catalog/proto/product/v1/pb"
 )
 
 // Handler implements productv1.ProductServiceServer.
 // It is intentionally thin: validate → map → call use case / query → map response.
 type Handler struct {
+	productv1.UnimplementedProductServiceServer
 	createProduct    *create_product.Interactor
 	updateProduct    *update_product.Interactor
 	activateProduct  *activate_product.Interactor

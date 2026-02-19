@@ -17,8 +17,8 @@ import (
 // SpannerReadModel implements contracts.ProductReadModel.
 // It queries Spanner directly, bypassing the domain, for read-optimised paths.
 type SpannerReadModel struct {
-	client    *spanner.Client
-	pricing   *services.PricingCalculator
+	client  *spanner.Client
+	pricing *services.PricingCalculator
 }
 
 func NewReadModel(client *spanner.Client) *SpannerReadModel {
@@ -32,7 +32,7 @@ func (rm *SpannerReadModel) GetByID(ctx context.Context, id string) (*contracts.
 	row, err := rm.client.Single().ReadRow(ctx, m_product.Table,
 		spanner.Key{id}, m_product.AllColumns)
 	if err != nil {
-		if spanner.ErrCode(err) == spanner.ErrCode(spanner.ToSpannerError(spanner.ErrNotFound)) {
+		if spanner.ErrCode(err) == spanner.ErrCode(spanner.ToSpannerError(spanner.ErrRowNotFound)) {
 			return nil, domain.ErrProductNotFound
 		}
 		return nil, err

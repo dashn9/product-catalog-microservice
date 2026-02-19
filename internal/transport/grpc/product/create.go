@@ -6,8 +6,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	productv1 "product-catalog/gen/product/v1"
 	"product-catalog/internal/app/product/usecases/create_product"
+	productv1 "product-catalog/proto/product/v1/pb"
 )
 
 func (h *Handler) CreateProduct(ctx context.Context, req *productv1.CreateProductRequest) (*productv1.CreateProductReply, error) {

@@ -3,8 +3,8 @@ package product
 import (
 	"context"
 
-	productv1 "product-catalog/gen/product/v1"
 	"product-catalog/internal/app/product/queries/list_products"
+	productv1 "product-catalog/proto/product/v1/pb"
 )
 
 func (h *Handler) ListProducts(ctx context.Context, req *productv1.ListProductsRequest) (*productv1.ListProductsReply, error) {
@@ -17,7 +17,7 @@ func (h *Handler) ListProducts(ctx context.Context, req *productv1.ListProductsR
 		return nil, mapError(err)
 	}
 
-	protos := make([]*productv1.ProductSummaryProto, 0, len(dto.Products))
+	protos := make([]*productv1.ProductProto, 0, len(dto.Products))
 	for _, s := range dto.Products {
 		protos = append(protos, toSummaryProto(s))
 	}

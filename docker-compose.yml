@@ -1,5 +1,4 @@
-version: '3.8'
-
+# volume persistence should be applied, but this is just a demo
 services:
   spanner-emulator:
     image: gcr.io/cloud-spanner-emulator/emulator:latest

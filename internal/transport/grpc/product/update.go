@@ -6,7 +6,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	productv1 "product-catalog/gen/product/v1"
+	productv1 "product-catalog/proto/product/v1/pb"
 	"product-catalog/internal/app/product/usecases/activate_product"
 	"product-catalog/internal/app/product/usecases/apply_discount"
 	"product-catalog/internal/app/product/usecases/deactivate_product"
@@ -68,8 +68,8 @@ func (h *Handler) ApplyDiscount(ctx context.Context, req *productv1.ApplyDiscoun
 		ProductID:          req.ProductId,
 		PercentNumerator:   req.PercentNumerator,
 		PercentDenominator: req.PercentDenominator,
-		StartDate:          req.StartDate,
-		EndDate:            req.EndDate,
+		StartDate:          req.StartDate.AsTime(),
+		EndDate:            req.EndDate.AsTime(),
 	})
 	if err != nil {
 		return nil, mapError(err)

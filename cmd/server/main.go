@@ -13,9 +13,7 @@ import (
 	"product-catalog/internal/pkg/clock"
 	"product-catalog/internal/services"
 
-	// NOTE: Replace this stub import with the real generated package after running:
-	//   protoc --go_out=gen --go-grpc_out=gen proto/product/v1/product_service.proto
-	productv1 "product-catalog/gen/product/v1"
+	productv1 "product-catalog/proto/product/v1/pb"
 )
 
 func main() {
@@ -45,8 +43,6 @@ func main() {
 
 	grpcServer := grpc.NewServer()
 
-	// NOTE: RegisterProductServiceServer is a no-op stub until proto is compiled.
-	// After `make generate`, this call wires the real gRPC routing.
 	productv1.RegisterProductServiceServer(grpcServer, handler)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
