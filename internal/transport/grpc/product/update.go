@@ -3,6 +3,7 @@ package product
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -102,11 +103,21 @@ func (h *Handler) ApplyDiscount(ctx context.Context, req *productv1.ApplyDiscoun
 }
 
 func validateApplyDiscountRequest(req *productv1.ApplyDiscountRequest) error {
+	var errs []string
 	if req.ProductId == "" {
-		return errors.New("product_id is required")
+		errs = append(errs, "product_id is required")
 	}
 	if req.DiscountPercent == "" {
-		return errors.New("discount_percent is required")
+		errs = append(errs, "discount_percent is required")
+	}
+	if req.StartDate == nil {
+		errs = append(errs, "start_date is required")
+	}
+	if req.EndDate == nil {
+		errs = append(errs, "end_date is required")
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, ", "))
 	}
 	return nil
 }

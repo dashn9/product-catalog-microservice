@@ -3,6 +3,7 @@ package product
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -25,17 +26,21 @@ func (h *Handler) CreateProduct(ctx context.Context, req *productv1.CreateProduc
 }
 
 func validateCreateProductRequest(req *productv1.CreateProductRequest) error {
+	var errs []string
 	if req.Name == "" {
-		return errors.New("name is required")
+		errs = append(errs, "name is required")
 	}
 	if req.Category == "" {
-		return errors.New("category is required")
+		errs = append(errs, "category is required")
 	}
 	if req.BasePriceNumerator <= 0 {
-		return errors.New("base_price_numerator must be > 0")
+		errs = append(errs, "base_price_numerator must be > 0")
 	}
 	if req.BasePriceDenominator <= 0 {
-		return errors.New("base_price_denominator must be > 0")
+		errs = append(errs, "base_price_denominator must be > 0")
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, ", "))
 	}
 	return nil
 }

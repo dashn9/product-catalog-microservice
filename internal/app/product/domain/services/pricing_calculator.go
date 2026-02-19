@@ -24,8 +24,8 @@ func (pc *PricingCalculator) EffectivePrice(p *domain.Product, at time.Time) (*d
 
 	base := p.BasePrice().Rat()
 
-	// discountAmount = basePrice * (percentage / 100)
-	discountAmount := new(big.Rat).Mul(base, new(big.Rat).Quo(d.Percentage(), big.NewRat(100, 1)))
+	// discountAmount = basePrice * percentage  (Percentage() is already a fraction e.g. 0.15 for 15%)
+	discountAmount := new(big.Rat).Mul(base, d.Percentage())
 
 	// effectivePrice = basePrice - discountAmount
 	effective := new(big.Rat).Sub(base, discountAmount)

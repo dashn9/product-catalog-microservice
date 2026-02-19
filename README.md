@@ -14,19 +14,25 @@ Migrations live in `migrations/spanner/` (one DDL statement per file). Run them 
 
 ```bash
 migrate -path migrations/spanner \
-  -database "spanner://projects/test-project/instances/test-instance/databases/product-catalog" \
+  -database "spanner://projects/product-catalog/instances/demo/databases/product-catalog"  \
   up
 ```
 
 Or use `gcloud` for a one-off apply:
 
 ```bash
-export SPANNER_EMULATOR_HOST=localhost:9010
+gcloud config configurations create emulator
+gcloud config set auth/disable_credentials true
+
+gcloud config set project product-catalog
+
+gcloud config set api_endpoint_overrides/spanner http://localhost:9020/
+
 gcloud spanner instances create test-instance \
-  --config=emulator-config --nodes=1 --project=test-project
+  --config=emulator-config --nodes=1 --project=product-catalog
 
 gcloud spanner databases create product-catalog \
-  --instance=test-instance --project=test-project
+  --instance=test-instance --project=product-catalog
 ```
 
 ### 3. Run tests

@@ -50,8 +50,7 @@ func (rm *SpannerReadModel) List(ctx context.Context, f contracts.ListFilter) ([
 	stmt := spanner.Statement{
 		SQL: `SELECT ` + joinColumns(m_product.AllColumns) + `
 		      FROM ` + m_product.Table + `
-		      WHERE status = 'active'
-		        AND (@category = '' OR category = @category)
+		      WHERE (@category = '' OR category = @category)
 		      ORDER BY created_at DESC
 		      LIMIT @limit OFFSET @offset`,
 		Params: map[string]interface{}{

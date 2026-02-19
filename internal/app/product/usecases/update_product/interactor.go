@@ -42,17 +42,26 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 	}
 
 	now := it.clock.Now()
-	if err := product.SetName(req.Name, now); err != nil {
-		return err
+	if req.Name != "" {
+		if err := product.SetName(req.Name, now); err != nil {
+			return err
+		}
 	}
 	if err := product.SetDescription(req.Description, now); err != nil {
 		return err
 	}
-	if err := product.SetCategory(req.Category, now); err != nil {
-		return err
+	if req.Category != "" {
+		if err := product.SetCategory(req.Category, now); err != nil {
+			return err
+		}
 	}
 
-	mutations := []*spanner.Mutation{it.repo.UpdateMut(product)}
+	// UpdateMut returns nil when no fields changed (all Set* calls were no-ops).
+	// Guard against passing a nil mutation to the committer which would panic.
+	var mutations []*spanner.Mutation
+	if m := it.repo.UpdateMut(product); m != nil {
+		mutations = append(mutations, m)
+	}
 	for _, event := range product.DomainEvents() {
 		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
