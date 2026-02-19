@@ -8,7 +8,8 @@ const (
 	Name              = "name"
 	Description       = "description"
 	Category          = "category"
-	BasePrice         = "base_price"
+	BasePriceNumerator   = "base_price_numerator"
+	BasePriceDenominator = "base_price_denominator"
 	DiscountPercent   = "discount_percent"
 	DiscountStartDate = "discount_start_date"
 	DiscountEndDate   = "discount_end_date"
@@ -20,7 +21,7 @@ const (
 
 var AllColumns = []string{
 	ProductID, Name, Description, Category,
-	BasePrice,
+	BasePriceNumerator, BasePriceDenominator,
 	DiscountPercent, DiscountStartDate, DiscountEndDate,
 	Status, CreatedAt, UpdatedAt, ArchivedAt,
 }

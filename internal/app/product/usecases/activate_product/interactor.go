@@ -2,6 +2,7 @@ package activate_product
 
 import (
 	"context"
+	"log"
 
 	"cloud.google.com/go/spanner"
 
@@ -45,5 +46,9 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
 
-	return it.committer(ctx, mutations...)
+	if err := it.committer(ctx, mutations...); err != nil {
+		return err
+	}
+	log.Printf("product activated: id=%s", req.ProductID)
+	return nil
 }

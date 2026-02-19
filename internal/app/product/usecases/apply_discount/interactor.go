@@ -2,6 +2,7 @@ package apply_discount
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"cloud.google.com/go/spanner"
@@ -55,5 +56,9 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
 
-	return it.committer(ctx, mutations...)
+	if err := it.committer(ctx, mutations...); err != nil {
+		return err
+	}
+	log.Printf("discount applied: product_id=%s start=%s end=%s", req.ProductID, req.StartDate.Format(time.DateOnly), req.EndDate.Format(time.DateOnly))
+	return nil
 }

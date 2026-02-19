@@ -2,6 +2,7 @@ package update_product
 
 import (
 	"context"
+	"log"
 
 	"cloud.google.com/go/spanner"
 
@@ -9,6 +10,7 @@ import (
 	"product-catalog/internal/pkg/clock"
 	"product-catalog/internal/pkg/committer"
 )
+
 
 type Request struct {
 	ProductID   string
@@ -39,7 +41,14 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		return err
 	}
 
-	if err := product.Update(req.Name, req.Description, req.Category, it.clock.Now()); err != nil {
+	now := it.clock.Now()
+	if err := product.SetName(req.Name, now); err != nil {
+		return err
+	}
+	if err := product.SetDescription(req.Description, now); err != nil {
+		return err
+	}
+	if err := product.SetCategory(req.Category, now); err != nil {
 		return err
 	}
 
@@ -48,5 +57,9 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
 
-	return it.committer(ctx, mutations...)
+	if err := it.committer(ctx, mutations...); err != nil {
+		return err
+	}
+	log.Printf("product updated: id=%s", req.ProductID)
+	return nil
 }

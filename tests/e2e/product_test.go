@@ -84,10 +84,11 @@ func TestCreateProductFlow(t *testing.T) {
 	ctx := context.Background()
 
 	id, err := env.createProduct.Execute(ctx, create_product.Request{
-		Name:        "Test Widget",
-		Description: "A fine widget",
-		Category:    "widgets",
-		BasePrice:   "19.99",
+		Name:                 "Test Widget",
+		Description:          "A fine widget",
+		Category:             "widgets",
+		BasePriceNumerator:   1999,
+		BasePriceDenominator: 100,
 	})
 	require.NoError(t, err)
 	assert.NotEmpty(t, id)
@@ -109,7 +110,7 @@ func TestActivateDeactivateFlow(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Gadget", "gadgets", "9.99")
+	id := mustCreateProduct(t, env, "Gadget", "gadgets", 999, 100)
 
 	err := env.activateProduct.Execute(ctx, activate_product.Request{ProductID: id})
 	require.NoError(t, err)
@@ -131,7 +132,7 @@ func TestDiscountApplicationFlow(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Premium Widget", "widgets", "100.00")
+	id := mustCreateProduct(t, env, "Premium Widget", "widgets", 10000, 100)
 	mustActivate(t, env, id)
 
 	clkTime := env.clk.Now()
@@ -154,7 +155,7 @@ func TestDiscountOnInactiveProductFails(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Draft Widget", "widgets", "10.00")
+	id := mustCreateProduct(t, env, "Draft Widget", "widgets", 1000, 100)
 
 	clkTime := env.clk.Now()
 	err := env.applyDiscount.Execute(ctx, apply_discount.Request{
@@ -172,8 +173,8 @@ func TestListProductsFilter(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id1 := mustCreateProduct(t, env, "Widget A", "widgets", "5.00")
-	id2 := mustCreateProduct(t, env, "Gadget B", "gadgets", "6.00")
+	id1 := mustCreateProduct(t, env, "Widget A", "widgets", 500, 100)
+	id2 := mustCreateProduct(t, env, "Gadget B", "gadgets", 600, 100)
 	mustActivate(t, env, id1)
 	mustActivate(t, env, id2)
 
@@ -188,7 +189,7 @@ func TestActivateAlreadyActiveFails(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Widget", "widgets", "1.00")
+	id := mustCreateProduct(t, env, "Widget", "widgets", 100, 100)
 	mustActivate(t, env, id)
 
 	err := env.activateProduct.Execute(ctx, activate_product.Request{ProductID: id})
@@ -197,12 +198,13 @@ func TestActivateAlreadyActiveFails(t *testing.T) {
 
 // --- Helpers ---
 
-func mustCreateProduct(t *testing.T, env *testEnv, name, category, price string) string {
+func mustCreateProduct(t *testing.T, env *testEnv, name, category string, numerator, denominator int64) string {
 	t.Helper()
 	id, err := env.createProduct.Execute(context.Background(), create_product.Request{
-		Name:      name,
-		Category:  category,
-		BasePrice: price,
+		Name:                 name,
+		Category:             category,
+		BasePriceNumerator:   numerator,
+		BasePriceDenominator: denominator,
 	})
 	require.NoError(t, err)
 	return id

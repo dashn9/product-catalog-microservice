@@ -12,38 +12,30 @@ import (
 	productv1 "product-catalog/proto/product/v1/pb"
 )
 
+// Commands groups all write-side use case interactors.
+type Commands struct {
+	CreateProduct     *create_product.Interactor
+	UpdateProduct     *update_product.Interactor
+	ActivateProduct   *activate_product.Interactor
+	DeactivateProduct *deactivate_product.Interactor
+	ApplyDiscount     *apply_discount.Interactor
+	RemoveDiscount    *remove_discount.Interactor
+}
+
+// Queries groups all read-side query handlers.
+type Queries struct {
+	GetProduct   *get_product.Query
+	ListProducts *list_products.Query
+}
+
 // Handler implements productv1.ProductServiceServer.
 // It is intentionally thin: validate → map → call use case / query → map response.
 type Handler struct {
 	productv1.UnimplementedProductServiceServer
-	createProduct    *create_product.Interactor
-	updateProduct    *update_product.Interactor
-	activateProduct  *activate_product.Interactor
-	deactivateProduct *deactivate_product.Interactor
-	applyDiscount    *apply_discount.Interactor
-	removeDiscount   *remove_discount.Interactor
-	getProduct       *get_product.Query
-	listProducts     *list_products.Query
+	commands Commands
+	queries  Queries
 }
 
-func NewHandler(
-	create *create_product.Interactor,
-	update *update_product.Interactor,
-	activate *activate_product.Interactor,
-	deactivate *deactivate_product.Interactor,
-	applyDisc *apply_discount.Interactor,
-	removeDisc *remove_discount.Interactor,
-	get *get_product.Query,
-	list *list_products.Query,
-) *Handler {
-	return &Handler{
-		createProduct:     create,
-		updateProduct:     update,
-		activateProduct:   activate,
-		deactivateProduct: deactivate,
-		applyDiscount:     applyDisc,
-		removeDiscount:    removeDisc,
-		getProduct:        get,
-		listProducts:      list,
-	}
+func NewHandler(cmds Commands, qrys Queries) *Handler {
+	return &Handler{commands: cmds, queries: qrys}
 }

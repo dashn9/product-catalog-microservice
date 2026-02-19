@@ -2,6 +2,8 @@ package create_product
 
 import (
 	"context"
+	"log"
+	"math/big"
 
 	"cloud.google.com/go/spanner"
 	"github.com/google/uuid"
@@ -13,10 +15,11 @@ import (
 )
 
 type Request struct {
-	Name        string
-	Description string
-	Category    string
-	BasePrice   string // decimal string e.g. "19.99"
+	Name                 string
+	Description          string
+	Category             string
+	BasePriceNumerator   int64
+	BasePriceDenominator int64
 }
 
 type Interactor struct {
@@ -38,7 +41,7 @@ func New(
 // Execute creates a new product and stores it alongside its outbox event atomically.
 // Returns the new product ID.
 func (it *Interactor) Execute(ctx context.Context, req Request) (string, error) {
-	basePrice, err := domain.NewMoneyFromString(req.BasePrice)
+	basePrice, err := domain.NewMoneyFromRat(big.NewRat(req.BasePriceNumerator, req.BasePriceDenominator))
 	if err != nil {
 		return "", err
 	}
@@ -59,5 +62,6 @@ func (it *Interactor) Execute(ctx context.Context, req Request) (string, error) 
 		return "", err
 	}
 
+	log.Printf("product created: id=%s name=%q category=%s", product.ID(), product.Name(), product.Category())
 	return product.ID(), nil
 }

@@ -24,37 +24,25 @@ type Options struct {
 	Clock         clock.Clock
 }
 
-func (o *Options) committer() committer.Committer {
-	return committer.New(o.SpannerClient)
-}
-
-func (o *Options) productRepo() *repo.ProductRepo {
-	return repo.NewProductRepo(o.SpannerClient)
-}
-
-func (o *Options) outboxRepo() *repo.OutboxRepo {
-	return repo.NewOutboxRepo()
-}
-
-func (o *Options) readModel() *repo.SpannerReadModel {
-	return repo.NewReadModel(o.SpannerClient)
-}
-
 // ProductHandler wires all dependencies and returns the gRPC handler.
 func (o *Options) ProductHandler() *grpcproduct.Handler {
-	r := o.productRepo()
-	out := o.outboxRepo()
-	c := o.committer()
-	clk := o.Clock
+	r := repo.NewProductRepo(o.SpannerClient)
+	out := repo.NewOutboxRepo()
+	c := committer.New(o.SpannerClient)
+	rm := repo.NewReadModel(o.SpannerClient)
 
 	return grpcproduct.NewHandler(
-		create_product.New(r, out, c, clk),
-		update_product.New(r, out, c, clk),
-		activate_product.New(r, out, c, clk),
-		deactivate_product.New(r, out, c, clk),
-		apply_discount.New(r, out, c, clk),
-		remove_discount.New(r, out, c, clk),
-		get_product.New(o.readModel()),
-		list_products.New(o.readModel()),
+		grpcproduct.Commands{
+			CreateProduct:     create_product.New(r, out, c, o.Clock),
+			UpdateProduct:     update_product.New(r, out, c, o.Clock),
+			ActivateProduct:   activate_product.New(r, out, c, o.Clock),
+			DeactivateProduct: deactivate_product.New(r, out, c, o.Clock),
+			ApplyDiscount:     apply_discount.New(r, out, c, o.Clock),
+			RemoveDiscount:    remove_discount.New(r, out, c, o.Clock),
+		},
+		grpcproduct.Queries{
+			GetProduct:   get_product.New(rm),
+			ListProducts: list_products.New(rm),
+		},
 	)
 }

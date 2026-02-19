@@ -23,10 +23,11 @@ service ProductService {
 // --- Commands ---
 
 message CreateProductRequest {
-    string name        = 1;
-    string description = 2;
-    string category    = 3;
-    string base_price  = 4; // decimal string e.g. "19.99"
+    string name                  = 1;
+    string description           = 2;
+    string category              = 3;
+    int64  base_price_numerator  = 4;
+    int64  base_price_denominator = 5;
 }
 
 message CreateProductReply {

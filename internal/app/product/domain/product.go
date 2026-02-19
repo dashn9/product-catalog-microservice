@@ -28,10 +28,10 @@ type ChangeTracker struct {
 	dirty map[string]bool
 }
 
-func newChangeTracker() *ChangeTracker          { return &ChangeTracker{dirty: make(map[string]bool)} }
-func (ct *ChangeTracker) MarkDirty(f string)    { ct.dirty[f] = true }
-func (ct *ChangeTracker) Dirty(f string) bool   { return ct.dirty[f] }
-func (ct *ChangeTracker) HasChanges() bool       { return len(ct.dirty) > 0 }
+func newChangeTracker() *ChangeTracker        { return &ChangeTracker{dirty: make(map[string]bool)} }
+func (ct *ChangeTracker) MarkDirty(f string)  { ct.dirty[f] = true }
+func (ct *ChangeTracker) Dirty(f string) bool { return ct.dirty[f] }
+func (ct *ChangeTracker) HasChanges() bool    { return len(ct.dirty) > 0 }
 
 // Product is the aggregate root. All mutations go through its methods.
 type Product struct {
@@ -51,7 +51,6 @@ type Product struct {
 }
 
 // NewProduct creates a new product in draft status.
-// ID is provided by the caller (generated in the use case) to keep the domain pure.
 func NewProduct(id, name, description, category string, basePrice *Money, now time.Time) (*Product, error) {
 	if name == "" {
 		return nil, ErrProductNameRequired
@@ -108,46 +107,80 @@ func Reconstitute(
 	}
 }
 
-// --- Accessors ---
+// --- Getters ---
 
-func (p *Product) ID() string              { return p.id }
-func (p *Product) Name() string            { return p.name }
-func (p *Product) Description() string     { return p.description }
-func (p *Product) Category() string        { return p.category }
-func (p *Product) BasePrice() *Money       { return p.basePrice }
-func (p *Product) Discount() *Discount     { return p.discount }
-func (p *Product) Status() ProductStatus   { return p.status }
-func (p *Product) ArchivedAt() *time.Time  { return p.archivedAt }
-func (p *Product) CreatedAt() time.Time    { return p.createdAt }
-func (p *Product) UpdatedAt() time.Time    { return p.updatedAt }
-func (p *Product) Changes() *ChangeTracker { return p.changes }
+func (p *Product) ID() string                  { return p.id }
+func (p *Product) Name() string                { return p.name }
+func (p *Product) Description() string         { return p.description }
+func (p *Product) Category() string            { return p.category }
+func (p *Product) BasePrice() *Money           { return p.basePrice }
+func (p *Product) Discount() *Discount         { return p.discount }
+func (p *Product) Status() ProductStatus       { return p.status }
+func (p *Product) ArchivedAt() *time.Time      { return p.archivedAt }
+func (p *Product) CreatedAt() time.Time        { return p.createdAt }
+func (p *Product) UpdatedAt() time.Time        { return p.updatedAt }
+func (p *Product) Changes() *ChangeTracker     { return p.changes }
 func (p *Product) DomainEvents() []DomainEvent { return p.events }
 
-// --- Business methods ---
+// --- Setters ---
 
-// Update changes mutable product fields. Empty string fields are ignored (no-op for that field).
-func (p *Product) Update(name, description, category string, now time.Time) error {
+func (p *Product) SetName(v string, now time.Time) error {
 	if p.status == ProductStatusArchived {
 		return ErrProductArchived
 	}
-	if name != "" && name != p.name {
-		p.name = name
-		p.changes.MarkDirty(FieldName)
+	if v == p.name {
+		return nil
 	}
-	if description != p.description {
-		p.description = description
-		p.changes.MarkDirty(FieldDescription)
-	}
-	if category != "" && category != p.category {
-		p.category = category
-		p.changes.MarkDirty(FieldCategory)
-	}
-	if p.changes.HasChanges() {
-		p.updatedAt = now
-		p.events = append(p.events, &ProductUpdatedEvent{ProductID: p.id, OccurredAtTs: now})
-	}
+	p.name = v
+	p.updatedAt = now
+	p.handleFieldChanged(FieldName)
 	return nil
 }
+
+func (p *Product) SetDescription(v string, now time.Time) error {
+	if p.status == ProductStatusArchived {
+		return ErrProductArchived
+	}
+	if v == p.description {
+		return nil
+	}
+	p.description = v
+	p.updatedAt = now
+	p.handleFieldChanged(FieldDescription)
+	return nil
+}
+
+func (p *Product) SetCategory(v string, now time.Time) error {
+	if p.status == ProductStatusArchived {
+		return ErrProductArchived
+	}
+	if v == p.category {
+		return nil
+	}
+	p.category = v
+	p.updatedAt = now
+	p.handleFieldChanged(FieldCategory)
+	return nil
+}
+
+// handleFieldChanged marks the field dirty and ensures exactly one
+// ProductUpdatedEvent is queued regardless of how many fields change.
+func (p *Product) handleFieldChanged(field string) {
+	p.changes.MarkDirty(field)
+	p.notifyUpdated()
+}
+
+// notifyUpdated appends a ProductUpdatedEvent only if one hasn't been queued yet.
+func (p *Product) notifyUpdated() {
+	for _, e := range p.events {
+		if e.EventType() == "product.updated" {
+			return
+		}
+	}
+	p.events = append(p.events, &ProductUpdatedEvent{ProductID: p.id, OccurredAtTs: p.updatedAt})
+}
+
+// --- Business methods ---
 
 // Activate transitions the product to active.
 func (p *Product) Activate(now time.Time) error {

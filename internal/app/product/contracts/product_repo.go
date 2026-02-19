@@ -8,9 +8,6 @@ import (
 	"product-catalog/internal/app/product/domain"
 )
 
-// ProductRepository defines the write-side interface.
-// Methods return mutations — they never apply them.
-// The use case owns the commit plan and decides when to apply.
 type ProductRepository interface {
 	FindByID(ctx context.Context, id string) (*domain.Product, error)
 	InsertMut(p *domain.Product) *spanner.Mutation

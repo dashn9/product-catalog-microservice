@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"product-catalog/internal/app/product/contracts"
+	"product-catalog/internal/app/product/queries/get_product"
 )
 
 type Request struct {
@@ -34,23 +35,30 @@ func (q *Query) Execute(ctx context.Context, req Request) (*DTO, error) {
 		return nil, err
 	}
 
-	summaries := make([]*ProductSummary, 0, len(views))
+	products := make([]*get_product.DTO, 0, len(views))
 	for _, v := range views {
-		s := &ProductSummary{
-			ProductID:   v.ProductID,
-			Name:        v.Name,
-			Category:    v.Category,
-			HasDiscount: v.HasDiscount,
-			Status:      v.Status,
+		dto := &get_product.DTO{
+			ProductID:      v.ProductID,
+			Name:           v.Name,
+			Description:    v.Description,
+			Category:       v.Category,
+			HasDiscount:    v.HasDiscount,
+			Status:         v.Status,
+			CreatedAt:      v.CreatedAt,
+			UpdatedAt:      v.UpdatedAt,
+			ArchivedAt:     v.ArchivedAt,
 		}
 		if v.BasePrice != nil {
-			s.BasePrice = v.BasePrice.FloatString(2)
+			dto.BasePrice = v.BasePrice.FloatString(2)
 		}
 		if v.EffectivePrice != nil {
-			s.EffectivePrice = v.EffectivePrice.FloatString(2)
+			dto.EffectivePrice = v.EffectivePrice.FloatString(2)
 		}
-		summaries = append(summaries, s)
+		if v.DiscountPercent != nil {
+			dto.DiscountPercent = v.DiscountPercent.FloatString(2)
+		}
+		products = append(products, dto)
 	}
 
-	return &DTO{Products: summaries}, nil
+	return &DTO{Products: products}, nil
 }

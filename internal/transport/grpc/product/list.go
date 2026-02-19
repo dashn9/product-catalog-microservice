@@ -8,19 +8,23 @@ import (
 )
 
 func (h *Handler) ListProducts(ctx context.Context, req *productv1.ListProductsRequest) (*productv1.ListProductsReply, error) {
-	dto, err := h.listProducts.Execute(ctx, list_products.Request{
-		Category: req.Category,
-		Limit:    req.Limit,
-		Offset:   req.Offset,
-	})
+	dto, err := h.queries.ListProducts.Execute(ctx, mapToListProductsRequest(req))
 	if err != nil {
-		return nil, mapError(err)
+		return nil, mapDomainErrorToGRPC(err)
 	}
 
 	protos := make([]*productv1.ProductProto, 0, len(dto.Products))
-	for _, s := range dto.Products {
-		protos = append(protos, toSummaryProto(s))
+	for _, p := range dto.Products {
+		protos = append(protos, toProductProto(p))
 	}
 
 	return &productv1.ListProductsReply{Products: protos}, nil
+}
+
+func mapToListProductsRequest(req *productv1.ListProductsRequest) list_products.Request {
+	return list_products.Request{
+		Category: req.Category,
+		Limit:    req.Limit,
+		Offset:   req.Offset,
+	}
 }

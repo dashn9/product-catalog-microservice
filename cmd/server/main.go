@@ -44,6 +44,8 @@ func main() {
 
 	handler := opts.ProductHandler()
 
+	// NOTE: running without TLS. In production, supply a certificate and key via
+	// grpc.Creds(credentials.NewTLS(...)) and load them with tls.LoadX509KeyPair.
 	grpcServer := grpc.NewServer()
 	productv1.RegisterProductServiceServer(grpcServer, handler)
 

@@ -39,15 +39,17 @@ func (r *ProductRepo) FindByID(ctx context.Context, id string) (*domain.Product,
 }
 
 func (r *ProductRepo) InsertMut(p *domain.Product) *spanner.Mutation {
+	bp := p.BasePrice().Rat()
 	row := m_product.Row{
-		ProductID:   p.ID(),
-		Name:        p.Name(),
-		Description: spanner.NullString{StringVal: p.Description(), Valid: p.Description() != ""},
-		Category:    p.Category(),
-		BasePrice:   m_product.NullNumericFromRat(p.BasePrice().Rat()),
-		Status:      string(p.Status()),
-		CreatedAt:   p.CreatedAt(),
-		UpdatedAt:   p.UpdatedAt(),
+		ProductID:            p.ID(),
+		Name:                 p.Name(),
+		Description:          spanner.NullString{StringVal: p.Description(), Valid: p.Description() != ""},
+		Category:             p.Category(),
+		BasePriceNumerator:   bp.Num().Int64(),
+		BasePriceDenominator: bp.Denom().Int64(),
+		Status:               string(p.Status()),
+		CreatedAt:            p.CreatedAt(),
+		UpdatedAt:            p.UpdatedAt(),
 	}
 	if d := p.Discount(); d != nil {
 		// Store percentage as the plain value (e.g. 10.5 for 10.5%)
@@ -102,10 +104,7 @@ func (r *ProductRepo) UpdateMut(p *domain.Product) *spanner.Mutation {
 }
 
 func toAggregate(r m_product.Row) (*domain.Product, error) {
-	if !r.BasePrice.Valid {
-		return nil, domain.ErrBasePriceRequired
-	}
-	basePrice, err := domain.NewMoneyFromRat(&r.BasePrice.Numeric)
+	basePrice, err := domain.NewMoneyFromRat(big.NewRat(r.BasePriceNumerator, r.BasePriceDenominator))
 	if err != nil {
 		return nil, err
 	}
