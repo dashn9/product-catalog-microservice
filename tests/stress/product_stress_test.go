@@ -3,15 +3,24 @@ package stress_test
 // Stress and benchmark tests for the Product Catalog Service.
 //
 // Run concurrent tests:
-//   SPANNER_EMULATOR_HOST=localhost:9010 go test ./tests/stress/... -v -run TestConcurrent -timeout 120s
+//
+//	SPANNER_EMULATOR_HOST=localhost:9010 go test ./tests/stress/... -v -run TestConcurrent -timeout 120s
 //
 // Run benchmarks:
-//   SPANNER_EMULATOR_HOST=localhost:9010 go test ./tests/stress/... -bench=. -benchmem -benchtime=10s
+//
+//	SPANNER_EMULATOR_HOST=localhost:9010 go test ./tests/stress/... -bench=. -benchmem -benchtime=10s
+//
+// Run with CPU profile:
+//
+//	SPANNER_EMULATOR_HOST=localhost:9010 go test ./tests/stress/... -bench=. -benchmem -cpuprofile=cpu.prof -memprofile=mem.prof
+//	go tool pprof cpu.prof
+//	go tool pprof mem.prof
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"runtime/pprof"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,13 +30,51 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"product-catalog/internal/app/product/contracts"
 	"product-catalog/internal/app/product/repo"
 	"product-catalog/internal/app/product/usecases/activate_product"
 	"product-catalog/internal/app/product/usecases/apply_discount"
 	"product-catalog/internal/app/product/usecases/create_product"
+	"product-catalog/internal/app/product/usecases/deactivate_product"
 	"product-catalog/internal/pkg/clock"
 	"product-catalog/internal/pkg/committer"
 )
+
+var cpuProfileFile *os.File
+
+func TestMain(m *testing.M) {
+	if os.Getenv("SPANNER_EMULATOR_HOST") == "" {
+		os.Exit(m.Run())
+	}
+
+	// Start CPU profile if -cpuprofile flag is not already handled by testing package.
+	// This covers the case where tests are run without -cpuprofile but you still want
+	// a profile written to a known location.
+	if os.Getenv("STRESS_CPU_PROFILE") != "" {
+		f, err := os.Create(os.Getenv("STRESS_CPU_PROFILE"))
+		if err == nil {
+			cpuProfileFile = f
+			pprof.StartCPUProfile(f)
+		}
+	}
+
+	code := m.Run()
+
+	if cpuProfileFile != nil {
+		pprof.StopCPUProfile()
+		cpuProfileFile.Close()
+	}
+
+	if os.Getenv("STRESS_MEM_PROFILE") != "" {
+		f, err := os.Create(os.Getenv("STRESS_MEM_PROFILE"))
+		if err == nil {
+			pprof.WriteHeapProfile(f)
+			f.Close()
+		}
+	}
+
+	os.Exit(code)
+}
 
 func skipIfNoEmulator(t testing.TB) {
 	t.Helper()
@@ -58,8 +105,33 @@ func wireCreateUsecase(client *spanner.Client) *create_product.Interactor {
 	)
 }
 
-// TestConcurrentProductCreation fires N goroutines each creating a product.
-// Verifies no errors and all IDs are unique.
+func wireActivateUsecase(client *spanner.Client) *activate_product.Interactor {
+	return activate_product.New(
+		repo.NewProductRepo(client),
+		repo.NewOutboxRepo(),
+		committer.New(client),
+		clock.RealClock{},
+	)
+}
+
+func wireDeactivateUsecase(client *spanner.Client) *deactivate_product.Interactor {
+	return deactivate_product.New(
+		repo.NewProductRepo(client),
+		repo.NewOutboxRepo(),
+		committer.New(client),
+		clock.RealClock{},
+	)
+}
+
+func wireApplyDiscountUsecase(client *spanner.Client) *apply_discount.Interactor {
+	return apply_discount.New(
+		repo.NewProductRepo(client),
+		repo.NewOutboxRepo(),
+		committer.New(client),
+		clock.RealClock{},
+	)
+}
+
 func TestConcurrentProductCreation(t *testing.T) {
 	skipIfNoEmulator(t)
 	client := newSpannerClient(t)
@@ -75,10 +147,9 @@ func TestConcurrentProductCreation(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			id, err := createUC.Execute(context.Background(), create_product.Request{
-				Name:                 fmt.Sprintf("Product-%d", i),
-				Category:             "stress-test",
-				BasePriceNumerator:   int64(100 + i),
-				BasePriceDenominator: 100,
+				Name:      fmt.Sprintf("Product-%d", i),
+				Category:  "stress-test",
+				BasePrice: fmt.Sprintf("%.2f", float64(100+i)/100.0),
 			})
 			if err != nil {
 				errs <- err
@@ -106,7 +177,6 @@ func TestConcurrentProductCreation(t *testing.T) {
 	assert.Len(t, seen, workers-len(errList))
 }
 
-// TestConcurrentMixedReadWrite runs concurrent creates and reads simultaneously.
 func TestConcurrentMixedReadWrite(t *testing.T) {
 	skipIfNoEmulator(t)
 	client := newSpannerClient(t)
@@ -124,16 +194,14 @@ func TestConcurrentMixedReadWrite(t *testing.T) {
 	var writeErrors, readErrors atomic.Int64
 	var wg sync.WaitGroup
 
-	// Writers
 	for i := 0; i < writers; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			_, err := createUC.Execute(ctx, create_product.Request{
-				Name:                 fmt.Sprintf("Mixed-%d", i),
-				Category:             "mixed",
-				BasePriceNumerator:   500,
-				BasePriceDenominator: 100,
+				Name:      fmt.Sprintf("Mixed-%d", i),
+				Category:  "mixed",
+				BasePrice: "5.00",
 			})
 			if err != nil {
 				writeErrors.Add(1)
@@ -141,16 +209,11 @@ func TestConcurrentMixedReadWrite(t *testing.T) {
 		}(i)
 	}
 
-	// Readers (list active products — may return 0 results early on, that's fine)
 	for i := 0; i < readers; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := rm.List(ctx, struct {
-				Category string
-				Limit    int32
-				Offset   int32
-			}{"mixed", 10, 0})
+			_, err := rm.List(ctx, contracts.ListFilter{Category: "mixed", Limit: 10})
 			if err != nil && ctx.Err() == nil {
 				readErrors.Add(1)
 			}
@@ -163,32 +226,24 @@ func TestConcurrentMixedReadWrite(t *testing.T) {
 	assert.Zero(t, readErrors.Load(), "read errors during mixed load")
 }
 
-// TestConcurrentDiscountApplication fires concurrent discount applications
-// on the same product to verify Spanner's mutation atomicity.
 func TestConcurrentDiscountApplication(t *testing.T) {
 	skipIfNoEmulator(t)
 	client := newSpannerClient(t)
 	createUC := wireCreateUsecase(client)
-	activateUC := activate_product.New(
-		repo.NewProductRepo(client), repo.NewOutboxRepo(), committer.New(client), clock.RealClock{},
-	)
+	activateUC := wireActivateUsecase(client)
 
 	ctx := context.Background()
 
-	// Create and activate a product.
 	id, err := createUC.Execute(ctx, create_product.Request{
-		Name:                 "Contested Product",
-		Category:             "stress",
-		BasePriceNumerator:   10000,
-		BasePriceDenominator: 100,
+		Name:      "Contested Product",
+		Category:  "stress",
+		BasePrice: "100.00",
 	})
 	require.NoError(t, err)
 	require.NoError(t, activateUC.Execute(ctx, activate_product.Request{ProductID: id}))
 
 	now := time.Now().UTC()
-	applyUC := apply_discount.New(
-		repo.NewProductRepo(client), repo.NewOutboxRepo(), committer.New(client), clock.RealClock{},
-	)
+	applyUC := wireApplyDiscountUsecase(client)
 
 	const workers = 10
 	var successCount atomic.Int64
@@ -196,25 +251,22 @@ func TestConcurrentDiscountApplication(t *testing.T) {
 
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
-		go func(pct int64) {
+		go func(pct int) {
 			defer wg.Done()
 			err := applyUC.Execute(ctx, apply_discount.Request{
-				ProductID:          id,
-				PercentNumerator:   pct,
-				PercentDenominator: 1,
-				StartDate:          now.Add(-time.Hour),
-				EndDate:            now.Add(24 * time.Hour),
+				ProductID:       id,
+				DiscountPercent: fmt.Sprintf("%d", pct),
+				StartDate:       now.Add(-time.Hour),
+				EndDate:         now.Add(24 * time.Hour),
 			})
 			if err == nil {
 				successCount.Add(1)
 			}
-		}(int64(i + 1))
+		}(i + 1)
 	}
 
 	wg.Wait()
 
-	// All concurrent writes should succeed (Spanner last-write-wins for blind writes).
-	// What matters is no panics and the product remains consistent.
 	t.Logf("%d/%d discount applications succeeded", successCount.Load(), workers)
 }
 
@@ -231,10 +283,9 @@ func BenchmarkCreateProduct(b *testing.B) {
 		i := 0
 		for pb.Next() {
 			_, err := createUC.Execute(ctx, create_product.Request{
-				Name:                 fmt.Sprintf("BenchProduct-%d", i),
-				Category:             "bench",
-				BasePriceNumerator:   1999,
-				BasePriceDenominator: 100,
+				Name:      fmt.Sprintf("BenchProduct-%d", i),
+				Category:  "bench",
+				BasePrice: "19.99",
 			})
 			if err != nil {
 				b.Errorf("create failed: %v", err)
@@ -244,6 +295,75 @@ func BenchmarkCreateProduct(b *testing.B) {
 	})
 }
 
+func BenchmarkActivateProduct(b *testing.B) {
+	skipIfNoEmulator(b)
+	client := newSpannerClient(b)
+	createUC := wireCreateUsecase(client)
+	activateUC := wireActivateUsecase(client)
+	ctx := context.Background()
+
+	// Pre-create products to activate.
+	ids := make([]string, b.N)
+	for i := range ids {
+		id, err := createUC.Execute(ctx, create_product.Request{
+			Name:      fmt.Sprintf("ActivateBench-%d", i),
+			Category:  "bench-activate",
+			BasePrice: "9.99",
+		})
+		if err != nil {
+			b.Fatalf("seed product: %v", err)
+		}
+		ids[i] = id
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := activateUC.Execute(ctx, activate_product.Request{ProductID: ids[i]}); err != nil {
+			b.Errorf("activate failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkApplyDiscount(b *testing.B) {
+	skipIfNoEmulator(b)
+	client := newSpannerClient(b)
+	createUC := wireCreateUsecase(client)
+	activateUC := wireActivateUsecase(client)
+	deactivateUC := wireDeactivateUsecase(client)
+	applyUC := wireApplyDiscountUsecase(client)
+	ctx := context.Background()
+
+	// Pre-create and activate a single product; reactivate between iterations.
+	id, err := createUC.Execute(ctx, create_product.Request{
+		Name:      "DiscountBench",
+		Category:  "bench-discount",
+		BasePrice: "100.00",
+	})
+	if err != nil {
+		b.Fatalf("seed product: %v", err)
+	}
+	if err := activateUC.Execute(ctx, activate_product.Request{ProductID: id}); err != nil {
+		b.Fatalf("activate product: %v", err)
+	}
+
+	now := time.Now().UTC()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		err := applyUC.Execute(ctx, apply_discount.Request{
+			ProductID:       id,
+			DiscountPercent: "10",
+			StartDate:       now.Add(-time.Hour),
+			EndDate:         now.Add(24 * time.Hour),
+		})
+		if err != nil {
+			b.Errorf("apply discount failed: %v", err)
+		}
+		// Deactivate + reactivate so product accepts discount next round.
+		_ = deactivateUC.Execute(ctx, deactivate_product.Request{ProductID: id})
+		_ = activateUC.Execute(ctx, activate_product.Request{ProductID: id})
+	}
+}
+
 func BenchmarkGetProduct(b *testing.B) {
 	skipIfNoEmulator(b)
 	client := newSpannerClient(b)
@@ -251,12 +371,10 @@ func BenchmarkGetProduct(b *testing.B) {
 	rm := repo.NewReadModel(client)
 	ctx := context.Background()
 
-	// Seed a single product to read repeatedly.
 	id, err := createUC.Execute(ctx, create_product.Request{
-		Name:                 "BenchReadProduct",
-		Category:             "bench",
-		BasePriceNumerator:   999,
-		BasePriceDenominator: 100,
+		Name:      "BenchReadProduct",
+		Category:  "bench",
+		BasePrice: "9.99",
 	})
 	if err != nil {
 		b.Fatalf("seed product: %v", err)
@@ -282,13 +400,36 @@ func BenchmarkListProducts(b *testing.B) {
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_, err := rm.List(ctx, struct {
-				Category string
-				Limit    int32
-				Offset   int32
-			}{"", 20, 0})
+			_, err := rm.List(ctx, contracts.ListFilter{Limit: 20})
 			if err != nil {
 				b.Errorf("list failed: %v", err)
+			}
+		}
+	})
+}
+
+func BenchmarkListProductsWithCategoryFilter(b *testing.B) {
+	skipIfNoEmulator(b)
+	client := newSpannerClient(b)
+	createUC := wireCreateUsecase(client)
+	rm := repo.NewReadModel(client)
+	ctx := context.Background()
+
+	// Seed a few products in a known category.
+	for i := 0; i < 10; i++ {
+		_, _ = createUC.Execute(ctx, create_product.Request{
+			Name:      fmt.Sprintf("BenchCat-%d", i),
+			Category:  "bench-category",
+			BasePrice: "5.00",
+		})
+	}
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, err := rm.List(ctx, contracts.ListFilter{Category: "bench-category", Limit: 20})
+			if err != nil {
+				b.Errorf("list with filter failed: %v", err)
 			}
 		}
 	})

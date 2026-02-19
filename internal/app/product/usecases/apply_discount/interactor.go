@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"cloud.google.com/go/spanner"
+
 	"product-catalog/internal/app/product/contracts"
 	"product-catalog/internal/app/product/domain"
 	"product-catalog/internal/pkg/clock"
@@ -11,24 +13,23 @@ import (
 )
 
 type Request struct {
-	ProductID            string
-	PercentNumerator     int64
-	PercentDenominator   int64
-	StartDate            time.Time
-	EndDate              time.Time
+	ProductID       string
+	DiscountPercent string // decimal percentage e.g. "10.5" for 10.5%
+	StartDate       time.Time
+	EndDate         time.Time
 }
 
 type Interactor struct {
 	repo      contracts.ProductRepository
 	outbox    contracts.OutboxRepository
-	committer *committer.Committer
+	committer committer.Committer
 	clock     clock.Clock
 }
 
 func New(
 	repo contracts.ProductRepository,
 	outbox contracts.OutboxRepository,
-	c *committer.Committer,
+	c committer.Committer,
 	clk clock.Clock,
 ) *Interactor {
 	return &Interactor{repo: repo, outbox: outbox, committer: c, clock: clk}
@@ -40,10 +41,7 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		return err
 	}
 
-	discount, err := domain.NewDiscount(
-		req.PercentNumerator, req.PercentDenominator,
-		req.StartDate, req.EndDate,
-	)
+	discount, err := domain.NewDiscountFromString(req.DiscountPercent, req.StartDate, req.EndDate)
 	if err != nil {
 		return err
 	}
@@ -52,12 +50,10 @@ func (it *Interactor) Execute(ctx context.Context, req Request) error {
 		return err
 	}
 
-	plan := committer.NewPlan()
-	plan.Add(it.repo.UpdateMut(product))
-
+	mutations := []*spanner.Mutation{it.repo.UpdateMut(product)}
 	for _, event := range product.DomainEvents() {
-		plan.Add(it.outbox.InsertMut(event))
+		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
 
-	return it.committer.Apply(ctx, plan)
+	return it.committer(ctx, mutations...)
 }

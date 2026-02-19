@@ -12,6 +12,7 @@ func mapError(err error) error {
 	if de, ok := domain.AsDomainError(err); ok {
 		return status.Error(de.GRPCCode(), de.Error())
 	}
+
 	// Unexpected infrastructure errors become Internal.
 	return status.Errorf(5 /* codes.Internal */, "internal error: %v", err)
 }

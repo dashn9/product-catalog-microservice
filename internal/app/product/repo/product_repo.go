@@ -11,7 +11,6 @@ import (
 	"product-catalog/internal/models/m_product"
 )
 
-// ProductRepo is the Spanner implementation of contracts.ProductRepository.
 type ProductRepo struct {
 	model  *m_product.Model
 	client *spanner.Client
@@ -21,7 +20,6 @@ func NewProductRepo(client *spanner.Client) *ProductRepo {
 	return &ProductRepo{model: m_product.New(), client: client}
 }
 
-// FindByID reads a product row from Spanner and reconstitutes the domain aggregate.
 func (r *ProductRepo) FindByID(ctx context.Context, id string) (*domain.Product, error) {
 	row, err := r.client.Single().ReadRow(ctx, m_product.Table,
 		spanner.Key{id}, m_product.AllColumns)
@@ -40,30 +38,27 @@ func (r *ProductRepo) FindByID(ctx context.Context, id string) (*domain.Product,
 	return toAggregate(dbRow)
 }
 
-// InsertMut returns a Spanner INSERT mutation for a new product.
 func (r *ProductRepo) InsertMut(p *domain.Product) *spanner.Mutation {
 	row := m_product.Row{
-		ProductID:            p.ID(),
-		Name:                 p.Name(),
-		Description:          spanner.NullString{StringVal: p.Description(), Valid: p.Description() != ""},
-		Category:             p.Category(),
-		BasePriceNumerator:   p.BasePrice().Numerator(),
-		BasePriceDenominator: p.BasePrice().Denominator(),
-		Status:               string(p.Status()),
-		CreatedAt:            p.CreatedAt(),
-		UpdatedAt:            p.UpdatedAt(),
+		ProductID:   p.ID(),
+		Name:        p.Name(),
+		Description: spanner.NullString{StringVal: p.Description(), Valid: p.Description() != ""},
+		Category:    p.Category(),
+		BasePrice:   m_product.NullNumericFromRat(p.BasePrice().Rat()),
+		Status:      string(p.Status()),
+		CreatedAt:   p.CreatedAt(),
+		UpdatedAt:   p.UpdatedAt(),
 	}
 	if d := p.Discount(); d != nil {
-		row.DiscountPercent = m_product.NullNumericFromRat(d.Percentage())
-		t := d.StartDate()
-		row.DiscountStartDate = spanner.NullTime{Time: t, Valid: true}
-		t2 := d.EndDate()
-		row.DiscountEndDate = spanner.NullTime{Time: t2, Valid: true}
+		// Store percentage as the plain value (e.g. 10.5 for 10.5%)
+		pctForDB := new(big.Rat).Mul(d.Percentage(), big.NewRat(100, 1))
+		row.DiscountPercent = m_product.NullNumericFromRat(pctForDB)
+		row.DiscountStartDate = spanner.NullTime{Time: d.StartDate(), Valid: true}
+		row.DiscountEndDate = spanner.NullTime{Time: d.EndDate(), Valid: true}
 	}
 	return r.model.InsertMut(row)
 }
 
-// UpdateMut returns a targeted Spanner UPDATE mutation based on changed fields only.
 func (r *ProductRepo) UpdateMut(p *domain.Product) *spanner.Mutation {
 	if !p.Changes().HasChanges() {
 		return nil
@@ -92,11 +87,11 @@ func (r *ProductRepo) UpdateMut(p *domain.Product) *spanner.Mutation {
 	}
 	if p.Changes().Dirty(domain.FieldDiscount) {
 		if d := p.Discount(); d != nil {
-			fields[m_product.DiscountPercent] = m_product.NullNumericFromRat(d.Percentage())
+			pctForDB := new(big.Rat).Mul(d.Percentage(), big.NewRat(100, 1))
+			fields[m_product.DiscountPercent] = m_product.NullNumericFromRat(pctForDB)
 			fields[m_product.DiscountStartDate] = spanner.NullTime{Time: d.StartDate(), Valid: true}
 			fields[m_product.DiscountEndDate] = spanner.NullTime{Time: d.EndDate(), Valid: true}
 		} else {
-			// Discount was removed — null out all three columns.
 			fields[m_product.DiscountPercent] = spanner.NullNumeric{Valid: false}
 			fields[m_product.DiscountStartDate] = spanner.NullTime{Valid: false}
 			fields[m_product.DiscountEndDate] = spanner.NullTime{Valid: false}
@@ -106,23 +101,21 @@ func (r *ProductRepo) UpdateMut(p *domain.Product) *spanner.Mutation {
 	return r.model.UpdateMut(p.ID(), fields)
 }
 
-// toAggregate maps a DB row back to the domain aggregate.
 func toAggregate(r m_product.Row) (*domain.Product, error) {
-	basePrice, err := domain.NewMoney(r.BasePriceNumerator, r.BasePriceDenominator)
+	if !r.BasePrice.Valid {
+		return nil, domain.ErrBasePriceRequired
+	}
+	basePrice, err := domain.NewMoneyFromRat(&r.BasePrice.Numeric)
 	if err != nil {
 		return nil, err
 	}
 
 	var discount *domain.Discount
 	if r.DiscountPercent.Valid && r.DiscountStartDate.Valid && r.DiscountEndDate.Valid {
+		// DB stores the percentage value (e.g. 10.5); convert to fraction for domain
 		rat := r.DiscountPercent.Numeric
-		// Convert from 0-100 range stored as NUMERIC back to a fraction.
-		// NOTE: Spanner NUMERIC stores the actual percentage value (e.g. 20.00),
-		// so we normalise by dividing by 100 to get a ratio for big.Rat arithmetic.
-		pctFraction := new(big.Rat).Quo(&rat, big.NewRat(100, 1))
-		num := pctFraction.Num().Int64()
-		den := pctFraction.Denom().Int64()
-		discount, err = domain.NewDiscount(num, den, r.DiscountStartDate.Time, r.DiscountEndDate.Time)
+		fraction := new(big.Rat).Quo(&rat, big.NewRat(100, 1))
+		discount, err = domain.NewDiscountFromRat(fraction, r.DiscountStartDate.Time, r.DiscountEndDate.Time)
 		if err != nil {
 			return nil, err
 		}

@@ -60,16 +60,15 @@ func (h *Handler) ApplyDiscount(ctx context.Context, req *productv1.ApplyDiscoun
 	if req.ProductId == "" {
 		return nil, status.Error(codes.InvalidArgument, "product_id is required")
 	}
-	if req.PercentDenominator == 0 {
-		return nil, status.Error(codes.InvalidArgument, "percent_denominator cannot be zero")
+	if req.DiscountPercent == "" {
+		return nil, status.Error(codes.InvalidArgument, "discount_percent is required")
 	}
 
 	err := h.applyDiscount.Execute(ctx, apply_discount.Request{
-		ProductID:          req.ProductId,
-		PercentNumerator:   req.PercentNumerator,
-		PercentDenominator: req.PercentDenominator,
-		StartDate:          req.StartDate.AsTime(),
-		EndDate:            req.EndDate.AsTime(),
+		ProductID:       req.ProductId,
+		DiscountPercent: req.DiscountPercent,
+		StartDate:       req.StartDate.AsTime(),
+		EndDate:         req.EndDate.AsTime(),
 	})
 	if err != nil {
 		return nil, mapError(err)

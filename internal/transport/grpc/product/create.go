@@ -17,16 +17,15 @@ func (h *Handler) CreateProduct(ctx context.Context, req *productv1.CreateProduc
 	if req.Category == "" {
 		return nil, status.Error(codes.InvalidArgument, "category is required")
 	}
-	if req.BasePriceDenominator == 0 {
-		return nil, status.Error(codes.InvalidArgument, "base_price_denominator cannot be zero")
+	if req.BasePrice == "" {
+		return nil, status.Error(codes.InvalidArgument, "base_price is required")
 	}
 
 	id, err := h.createProduct.Execute(ctx, create_product.Request{
-		Name:                 req.Name,
-		Description:          req.Description,
-		Category:             req.Category,
-		BasePriceNumerator:   req.BasePriceNumerator,
-		BasePriceDenominator: req.BasePriceDenominator,
+		Name:        req.Name,
+		Description: req.Description,
+		Category:    req.Category,
+		BasePrice:   req.BasePrice,
 	})
 	if err != nil {
 		return nil, mapError(err)

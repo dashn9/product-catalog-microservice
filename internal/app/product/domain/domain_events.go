@@ -14,8 +14,7 @@ type ProductCreatedEvent struct {
 	ProductID    string
 	Name         string
 	Category     string
-	BasePriceNum int64
-	BasePriceDen int64
+	BasePrice    string
 	OccurredAtTs time.Time
 }
 
@@ -51,12 +50,11 @@ func (e *ProductDeactivatedEvent) AggregateID() string   { return e.ProductID }
 func (e *ProductDeactivatedEvent) OccurredAt() time.Time { return e.OccurredAtTs }
 
 type DiscountAppliedEvent struct {
-	ProductID          string
-	DiscountPercentNum int64
-	DiscountPercentDen int64
-	StartDate          time.Time
-	EndDate            time.Time
-	OccurredAtTs       time.Time
+	ProductID       string
+	DiscountPercent string
+	StartDate       time.Time
+	EndDate         time.Time
+	OccurredAtTs    time.Time
 }
 
 func (e *DiscountAppliedEvent) EventType() string     { return "product.discount_applied" }

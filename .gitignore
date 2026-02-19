@@ -49,4 +49,4 @@ Thumbs.db
 *.temp
 
 # Proto-generated files
-product/v1/*.pb.go
+*.pb.go

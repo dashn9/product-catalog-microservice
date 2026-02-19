@@ -3,6 +3,7 @@ package create_product
 import (
 	"context"
 
+	"cloud.google.com/go/spanner"
 	"github.com/google/uuid"
 
 	"product-catalog/internal/app/product/contracts"
@@ -12,24 +13,23 @@ import (
 )
 
 type Request struct {
-	Name                 string
-	Description          string
-	Category             string
-	BasePriceNumerator   int64
-	BasePriceDenominator int64
+	Name        string
+	Description string
+	Category    string
+	BasePrice   string // decimal string e.g. "19.99"
 }
 
 type Interactor struct {
 	repo      contracts.ProductRepository
 	outbox    contracts.OutboxRepository
-	committer *committer.Committer
+	committer committer.Committer
 	clock     clock.Clock
 }
 
 func New(
 	repo contracts.ProductRepository,
 	outbox contracts.OutboxRepository,
-	c *committer.Committer,
+	c committer.Committer,
 	clk clock.Clock,
 ) *Interactor {
 	return &Interactor{repo: repo, outbox: outbox, committer: c, clock: clk}
@@ -38,7 +38,7 @@ func New(
 // Execute creates a new product and stores it alongside its outbox event atomically.
 // Returns the new product ID.
 func (it *Interactor) Execute(ctx context.Context, req Request) (string, error) {
-	basePrice, err := domain.NewMoney(req.BasePriceNumerator, req.BasePriceDenominator)
+	basePrice, err := domain.NewMoneyFromString(req.BasePrice)
 	if err != nil {
 		return "", err
 	}
@@ -50,14 +50,12 @@ func (it *Interactor) Execute(ctx context.Context, req Request) (string, error) 
 		return "", err
 	}
 
-	plan := committer.NewPlan()
-	plan.Add(it.repo.InsertMut(product))
-
+	mutations := []*spanner.Mutation{it.repo.InsertMut(product)}
 	for _, event := range product.DomainEvents() {
-		plan.Add(it.outbox.InsertMut(event))
+		mutations = append(mutations, it.outbox.InsertMut(event))
 	}
 
-	if err := it.committer.Apply(ctx, plan); err != nil {
+	if err := it.committer(ctx, mutations...); err != nil {
 		return "", err
 	}
 

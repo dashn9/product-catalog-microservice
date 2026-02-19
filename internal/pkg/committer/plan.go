@@ -6,36 +6,19 @@ import (
 	"cloud.google.com/go/spanner"
 )
 
-// Plan accumulates Spanner mutations to be applied atomically.
-// This re-implements the interface of github.com/Vektor-AI/commitplan locally.
-// When the real package is available, swap this file out for a thin wrapper.
-type Plan struct {
-	mutations []*spanner.Mutation
-}
+// Committer atomically commits a set of Spanner mutations in a single transaction.
+//
+// NOTE: github.com/Vektor-AI/commitplan was intended here but is not publicly
+// available. This is a local replacement using spanner.Client.Apply directly.
+type Committer func(ctx context.Context, mutations ...*spanner.Mutation) error
 
-func NewPlan() *Plan { return &Plan{} }
-
-// Add appends a mutation to the plan. Nil mutations are silently ignored.
-func (p *Plan) Add(mut *spanner.Mutation) {
-	if mut != nil {
-		p.mutations = append(p.mutations, mut)
+// New returns a Committer backed by the given Spanner client.
+func New(client *spanner.Client) Committer {
+	return func(ctx context.Context, mutations ...*spanner.Mutation) error {
+		if len(mutations) == 0 {
+			return nil
+		}
+		_, err := client.Apply(ctx, mutations)
+		return err
 	}
-}
-
-// Committer applies a Plan's mutations atomically against Spanner.
-type Committer struct {
-	client *spanner.Client
-}
-
-func New(client *spanner.Client) *Committer {
-	return &Committer{client: client}
-}
-
-// Apply sends all mutations in the plan as a single atomic Spanner write.
-func (c *Committer) Apply(ctx context.Context, plan *Plan) error {
-	if len(plan.mutations) == 0 {
-		return nil
-	}
-	_, err := c.client.Apply(ctx, plan.mutations)
-	return err
 }

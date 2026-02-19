@@ -24,7 +24,7 @@ type Options struct {
 	Clock         clock.Clock
 }
 
-func (o *Options) committer() *committer.Committer {
+func (o *Options) committer() committer.Committer {
 	return committer.New(o.SpannerClient)
 }
 

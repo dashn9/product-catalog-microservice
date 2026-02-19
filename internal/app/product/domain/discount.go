@@ -1,32 +1,46 @@
 package domain
 
 import (
+	"fmt"
 	"math/big"
 	"time"
 )
 
 // Discount is an immutable value object for a percentage-based price reduction.
-// Percentage is stored as a *big.Rat (e.g. 20/100 for 20%).
+// Percentage is stored internally as a fraction (e.g. 0.105 for 10.5%).
 type Discount struct {
 	percentage *big.Rat
 	startDate  time.Time
 	endDate    time.Time
 }
 
-// NewDiscount validates and creates a Discount.
-// percentageNumerator/Denominator express the % as a fraction (e.g. 20,100 = 20%).
-func NewDiscount(percentageNumerator, percentageDenominator int64, startDate, endDate time.Time) (*Discount, error) {
-	if percentageDenominator == 0 {
+// NewDiscountFromString validates and creates a Discount.
+// pctStr is the percentage as a decimal string e.g. "10.5" for 10.5%.
+func NewDiscountFromString(pctStr string, startDate, endDate time.Time) (*Discount, error) {
+	pct := new(big.Rat)
+	if _, ok := pct.SetString(pctStr); !ok {
 		return nil, ErrInvalidDiscountPercentage
 	}
-	pct := big.NewRat(percentageNumerator, percentageDenominator)
 	if pct.Sign() <= 0 || pct.Cmp(big.NewRat(100, 1)) >= 0 {
 		return nil, ErrInvalidDiscountPercentage
 	}
 	if !endDate.After(startDate) {
 		return nil, ErrInvalidDiscountPeriod
 	}
-	return &Discount{percentage: pct, startDate: startDate, endDate: endDate}, nil
+	fraction := new(big.Rat).Quo(pct, big.NewRat(100, 1))
+	return &Discount{percentage: fraction, startDate: startDate, endDate: endDate}, nil
+}
+
+// NewDiscountFromRat creates a Discount from an already-divided fraction (e.g. 0.105 for 10.5%).
+// Used when reconstituting from storage.
+func NewDiscountFromRat(fraction *big.Rat, startDate, endDate time.Time) (*Discount, error) {
+	if fraction.Sign() <= 0 || fraction.Cmp(big.NewRat(1, 1)) >= 0 {
+		return nil, ErrInvalidDiscountPercentage
+	}
+	if !endDate.After(startDate) {
+		return nil, ErrInvalidDiscountPeriod
+	}
+	return &Discount{percentage: new(big.Rat).Set(fraction), startDate: startDate, endDate: endDate}, nil
 }
 
 // IsValidAt returns true if the discount is active at time t.
@@ -37,3 +51,10 @@ func (d *Discount) IsValidAt(t time.Time) bool {
 func (d *Discount) Percentage() *big.Rat { return new(big.Rat).Set(d.percentage) }
 func (d *Discount) StartDate() time.Time { return d.startDate }
 func (d *Discount) EndDate() time.Time   { return d.endDate }
+
+// PercentageString returns the percentage as a human-readable string e.g. "10.5".
+func (d *Discount) PercentageString() string {
+	pct := new(big.Rat).Mul(d.percentage, big.NewRat(100, 1))
+	f, _ := pct.Float64()
+	return fmt.Sprintf("%g", f)
+}

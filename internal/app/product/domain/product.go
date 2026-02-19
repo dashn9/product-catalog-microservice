@@ -78,8 +78,7 @@ func NewProduct(id, name, description, category string, basePrice *Money, now ti
 		ProductID:    id,
 		Name:         name,
 		Category:     category,
-		BasePriceNum: basePrice.Numerator(),
-		BasePriceDen: basePrice.Denominator(),
+		BasePrice:    basePrice.String(),
 		OccurredAtTs: now,
 	})
 	return p, nil
@@ -192,12 +191,11 @@ func (p *Product) ApplyDiscount(discount *Discount, now time.Time) error {
 	p.updatedAt = now
 	p.changes.MarkDirty(FieldDiscount)
 	p.events = append(p.events, &DiscountAppliedEvent{
-		ProductID:          p.id,
-		DiscountPercentNum: discount.Percentage().Num().Int64(),
-		DiscountPercentDen: discount.Percentage().Denom().Int64(),
-		StartDate:          discount.StartDate(),
-		EndDate:            discount.EndDate(),
-		OccurredAtTs:       now,
+		ProductID:       p.id,
+		DiscountPercent: discount.PercentageString(),
+		StartDate:       discount.StartDate(),
+		EndDate:         discount.EndDate(),
+		OccurredAtTs:    now,
 	})
 	return nil
 }

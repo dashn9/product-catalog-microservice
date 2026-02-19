@@ -8,12 +8,8 @@ import (
 	"time"
 
 	"cloud.google.com/go/spanner"
-	database "cloud.google.com/go/spanner/admin/database/apiv1"
-	instance "cloud.google.com/go/spanner/admin/instance/apiv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	databasepb "google.golang.org/genproto/googleapis/spanner/admin/database/v1"
-	instancepb "google.golang.org/genproto/googleapis/spanner/admin/instance/v1"
 
 	"product-catalog/internal/app/product/domain"
 	"product-catalog/internal/app/product/queries/get_product"
@@ -27,7 +23,6 @@ import (
 	"product-catalog/internal/pkg/committer"
 )
 
-// testEnv holds all wired-up dependencies for a test run.
 type testEnv struct {
 	client          *spanner.Client
 	createProduct   *create_product.Interactor
@@ -39,8 +34,6 @@ type testEnv struct {
 	clk             clock.Clock
 }
 
-// setupTestEnv connects to the Spanner emulator and returns a wired testEnv.
-// Skips the test if SPANNER_EMULATOR_HOST is not set.
 func setupTestEnv(t *testing.T) (*testEnv, func()) {
 	t.Helper()
 
@@ -50,21 +43,11 @@ func setupTestEnv(t *testing.T) (*testEnv, func()) {
 
 	project := envOrDefault("SPANNER_PROJECT", "test-project")
 	inst := envOrDefault("SPANNER_INSTANCE", "test-instance")
-	db := fmt.Sprintf("e2e_%d", time.Now().UnixNano()) // unique db per run
+	db := envOrDefault("SPANNER_DATABASE", "product-catalog")
+
+	dsn := fmt.Sprintf("projects/%s/instances/%s/databases/%s", project, inst, db)
 
 	ctx := context.Background()
-
-	// Create instance (idempotent on emulator).
-	if err := ensureInstance(ctx, project, inst); err != nil {
-		t.Fatalf("ensure instance: %v", err)
-	}
-
-	// Create a fresh database for this test run.
-	dsn := fmt.Sprintf("projects/%s/instances/%s/databases/%s", project, inst, db)
-	if err := createDatabase(ctx, project, inst, db); err != nil {
-		t.Fatalf("create database: %v", err)
-	}
-
 	client, err := spanner.NewClient(ctx, dsn)
 	require.NoError(t, err)
 
@@ -86,10 +69,7 @@ func setupTestEnv(t *testing.T) (*testEnv, func()) {
 		clk:             clk,
 	}
 
-	cleanup := func() {
-		client.Close()
-		// NOTE: Drop the test database here via admin API if needed.
-	}
+	cleanup := func() { client.Close() }
 
 	return env, cleanup
 }
@@ -102,11 +82,10 @@ func TestCreateProductFlow(t *testing.T) {
 	ctx := context.Background()
 
 	id, err := env.createProduct.Execute(ctx, create_product.Request{
-		Name:                 "Test Widget",
-		Description:          "A fine widget",
-		Category:             "widgets",
-		BasePriceNumerator:   1999,
-		BasePriceDenominator: 100,
+		Name:        "Test Widget",
+		Description: "A fine widget",
+		Category:    "widgets",
+		BasePrice:   "19.99",
 	})
 	require.NoError(t, err)
 	assert.NotEmpty(t, id)
@@ -118,7 +97,6 @@ func TestCreateProductFlow(t *testing.T) {
 	assert.Equal(t, "19.99", product.BasePrice)
 	assert.Equal(t, string(domain.ProductStatusDraft), product.Status)
 
-	// Verify outbox event was written.
 	events := readOutboxEvents(t, env.client, id)
 	require.Len(t, events, 1)
 	assert.Equal(t, "product.created", events[0])
@@ -129,9 +107,8 @@ func TestActivateDeactivateFlow(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Gadget", "gadgets", 999, 100)
+	id := mustCreateProduct(t, env, "Gadget", "gadgets", "9.99")
 
-	// Activate
 	err := env.activateProduct.Execute(ctx, activate_product.Request{ProductID: id})
 	require.NoError(t, err)
 
@@ -139,7 +116,6 @@ func TestActivateDeactivateFlow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(domain.ProductStatusActive), p.Status)
 
-	// Deactivate
 	err = env.deactivate.Execute(ctx, deactivate_product.Request{ProductID: id})
 	require.NoError(t, err)
 
@@ -153,17 +129,15 @@ func TestDiscountApplicationFlow(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Premium Widget", "widgets", 10000, 100) // $100.00
+	id := mustCreateProduct(t, env, "Premium Widget", "widgets", "100.00")
 	mustActivate(t, env, id)
 
-	// 20% discount, valid from yesterday to tomorrow.
 	clkTime := env.clk.Now()
 	err := env.applyDiscount.Execute(ctx, apply_discount.Request{
-		ProductID:          id,
-		PercentNumerator:   20,
-		PercentDenominator: 1,
-		StartDate:          clkTime.Add(-24 * time.Hour),
-		EndDate:            clkTime.Add(24 * time.Hour),
+		ProductID:       id,
+		DiscountPercent: "20",
+		StartDate:       clkTime.Add(-24 * time.Hour),
+		EndDate:         clkTime.Add(24 * time.Hour),
 	})
 	require.NoError(t, err)
 
@@ -178,16 +152,14 @@ func TestDiscountOnInactiveProductFails(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	// Product is in draft — not active.
-	id := mustCreateProduct(t, env, "Draft Widget", "widgets", 1000, 100)
+	id := mustCreateProduct(t, env, "Draft Widget", "widgets", "10.00")
 
 	clkTime := env.clk.Now()
 	err := env.applyDiscount.Execute(ctx, apply_discount.Request{
-		ProductID:          id,
-		PercentNumerator:   10,
-		PercentDenominator: 1,
-		StartDate:          clkTime.Add(-time.Hour),
-		EndDate:            clkTime.Add(time.Hour),
+		ProductID:       id,
+		DiscountPercent: "10",
+		StartDate:       clkTime.Add(-time.Hour),
+		EndDate:         clkTime.Add(time.Hour),
 	})
 
 	assert.ErrorIs(t, err, domain.ErrProductNotActive)
@@ -198,9 +170,8 @@ func TestListProductsFilter(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	// Create two active products in different categories.
-	id1 := mustCreateProduct(t, env, "Widget A", "widgets", 500, 100)
-	id2 := mustCreateProduct(t, env, "Gadget B", "gadgets", 600, 100)
+	id1 := mustCreateProduct(t, env, "Widget A", "widgets", "5.00")
+	id2 := mustCreateProduct(t, env, "Gadget B", "gadgets", "6.00")
 	mustActivate(t, env, id1)
 	mustActivate(t, env, id2)
 
@@ -215,7 +186,7 @@ func TestActivateAlreadyActiveFails(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	id := mustCreateProduct(t, env, "Widget", "widgets", 100, 100)
+	id := mustCreateProduct(t, env, "Widget", "widgets", "1.00")
 	mustActivate(t, env, id)
 
 	err := env.activateProduct.Execute(ctx, activate_product.Request{ProductID: id})
@@ -224,13 +195,12 @@ func TestActivateAlreadyActiveFails(t *testing.T) {
 
 // --- Helpers ---
 
-func mustCreateProduct(t *testing.T, env *testEnv, name, category string, priceNum, priceDen int64) string {
+func mustCreateProduct(t *testing.T, env *testEnv, name, category, price string) string {
 	t.Helper()
 	id, err := env.createProduct.Execute(context.Background(), create_product.Request{
-		Name:                 name,
-		Category:             category,
-		BasePriceNumerator:   priceNum,
-		BasePriceDenominator: priceDen,
+		Name:      name,
+		Category:  category,
+		BasePrice: price,
 	})
 	require.NoError(t, err)
 	return id
@@ -271,83 +241,4 @@ func envOrDefault(key, def string) string {
 		return v
 	}
 	return def
-}
-
-// ensureInstance creates the Spanner instance on the emulator if it doesn't exist.
-func ensureInstance(ctx context.Context, project, inst string) error {
-	ic, err := instance.NewInstanceAdminClient(ctx)
-	if err != nil {
-		return err
-	}
-	defer ic.Close()
-
-	op, err := ic.CreateInstance(ctx, &instancepb.CreateInstanceRequest{
-		Parent:     fmt.Sprintf("projects/%s", project),
-		InstanceId: inst,
-		Instance: &instancepb.Instance{
-			Config:      fmt.Sprintf("projects/%s/instanceConfigs/emulator-config", project),
-			DisplayName: inst,
-			NodeCount:   1,
-		},
-	})
-	if err != nil {
-		// Already exists is fine on emulator.
-		return nil
-	}
-	_, err = op.Wait(ctx)
-	return err
-}
-
-// createDatabase creates a new Spanner database and applies the schema.
-func createDatabase(ctx context.Context, project, inst, db string) error {
-	ddl, err := os.ReadFile("../../migrations/001_initial_schema.sql")
-	if err != nil {
-		return fmt.Errorf("read migration: %w", err)
-	}
-
-	ac, err := database.NewDatabaseAdminClient(ctx)
-	if err != nil {
-		return err
-	}
-	defer ac.Close()
-
-	op, err := ac.CreateDatabase(ctx, &databasepb.CreateDatabaseRequest{
-		Parent:          fmt.Sprintf("projects/%s/instances/%s", project, inst),
-		CreateStatement: fmt.Sprintf("CREATE DATABASE `%s`", db),
-		ExtraStatements: splitDDL(string(ddl)),
-	})
-	if err != nil {
-		return err
-	}
-	_, err = op.Wait(ctx)
-	return err
-}
-
-// splitDDL splits a SQL file into individual DDL statements.
-func splitDDL(sql string) []string {
-	var stmts []string
-	current := ""
-	for _, line := range splitLines(sql) {
-		current += line + "\n"
-		if len(current) > 0 && current[len(current)-2] == ';' {
-			stmts = append(stmts, current[:len(current)-2])
-			current = ""
-		}
-	}
-	return stmts
-}
-
-func splitLines(s string) []string {
-	var lines []string
-	start := 0
-	for i, c := range s {
-		if c == '\n' {
-			lines = append(lines, s[start:i])
-			start = i + 1
-		}
-	}
-	if start < len(s) {
-		lines = append(lines, s[start:])
-	}
-	return lines
 }
