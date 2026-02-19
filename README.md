@@ -13,9 +13,7 @@ docker-compose up -d
 Migrations live in `migrations/spanner/` (one DDL statement per file). Run them with [`golang-migrate`](https://github.com/golang-migrate/migrate):
 
 ```bash
-migrate -path migrations/spanner \
-  -database "spanner://projects/product-catalog/instances/demo/databases/product-catalog"  \
-  up
+migrate -path migrations/spanner -database "spanner://projects/product-catalog/instances/demo/databases/product-catalog" up
 ```
 
 Or use `gcloud` for a one-off apply:
@@ -23,56 +21,31 @@ Or use `gcloud` for a one-off apply:
 ```bash
 gcloud config configurations create emulator
 gcloud config set auth/disable_credentials true
-
 gcloud config set project product-catalog
-
 gcloud config set api_endpoint_overrides/spanner http://localhost:9020/
-
-gcloud spanner instances create test-instance \
-  --config=emulator-config --nodes=1 --project=product-catalog
-
-gcloud spanner databases create product-catalog \
-  --instance=test-instance --project=product-catalog
+gcloud spanner instances create demo --config=emulator-config --nodes=1 --project=product-catalog
+gcloud spanner databases create product-catalog --instance=demo --project=product-catalog
 ```
 
 ### 3. Run tests
+Copy `.env.example` to `.env` and configure it, then:
+
 ```bash
-# Unit tests (no emulator needed)
-go test ./internal/app/product/domain/... -v
-
-# E2E tests
-SPANNER_EMULATOR_HOST=localhost:9010 \
-SPANNER_PROJECT=test-project \
-SPANNER_INSTANCE=test-instance \
-SPANNER_DATABASE=product-catalog \
 go test ./tests/e2e/... -v -timeout 60s
-
-# Stress / benchmarks
-SPANNER_EMULATOR_HOST=localhost:9010 \
-SPANNER_PROJECT=test-project \
-SPANNER_INSTANCE=test-instance \
-SPANNER_DATABASE=product-catalog \
-go test ./tests/stress/... -bench=. -benchmem -benchtime=10s
 ```
 
 ### 4. Start gRPC server
+Copy `.env.example` to `.env` and configure it, then:
+
 ```bash
-SPANNER_EMULATOR_HOST=localhost:9010 \
-go run ./cmd/server/main.go \
-  --project=test-project \
-  --instance=test-instance \
-  --database=product-catalog \
-  --port=50051
+go run ./cmd/server/main.go
 ```
 
 ### 5. Compile proto
 Prerequisites: `protoc`, `protoc-gen-go`, `protoc-gen-go-grpc` on `PATH`.
 
 ```bash
-protoc -I proto \
-  --go_out=. --go_opt=module=product-catalog \
-  --go-grpc_out=. --go-grpc_opt=module=product-catalog \
-  proto/product/v1/product_service.proto
+protoc -I proto --go_out=. --go_opt=module=product-catalog --go-grpc_out=. --go-grpc_opt=module=product-catalog proto/product/v1/product_service.proto
 ```
 
 Generated files land in `proto/product/v1/pb/` and are git-ignored.
@@ -99,5 +72,4 @@ Query handlers (`get_product`, `list_products`) read directly from Spanner via `
 ### Outbox processor not implemented
 Events are written atomically with the business mutation but no background processor reads and publishes them. Add a polling worker or CDC-based publisher on top of the `outbox_events` table.
 
-### No optimistic locking
-Concurrent updates use Spanner's last-write-wins semantics. Add a `version INT64` column and use `ReadWriteTransaction` with a version check for true optimistic concurrency control.
+Note: Benchmarks and Unit testing were not implements. To keep the suite simpler for now.

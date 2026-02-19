@@ -2,18 +2,33 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/joho/godotenv"
 )
 
-// Load reads .env from the working directory and populates unset env vars.
-// Silently ignored if .env is absent (e.g. in production where real env vars are set).
+// Load searches for a .env file starting from the working directory and walking
+// up to the filesystem root, then loads the first one found.
+// Silently ignored if no .env is found (e.g. in production where real env vars are set).
 //
-// NOTE: A typed config struct (e.g. Config{Project, Instance, Database, Port})
-// with validation would be the proper approach, but is omitted here to keep things simple.
+// Walking up is necessary because go test sets the working directory to the
+// package under test, not the project root.
 func Load() {
-	_ = godotenv.Load()
+	dir, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	for {
+		if err := godotenv.Load(filepath.Join(dir, ".env")); err == nil {
+			return
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return
+		}
+		dir = parent
+	}
 }
 
 func EnvOr(key, def string) string {

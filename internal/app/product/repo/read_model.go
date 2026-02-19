@@ -12,6 +12,7 @@ import (
 	"product-catalog/internal/app/product/domain"
 	"product-catalog/internal/app/product/domain/services"
 	"product-catalog/internal/models/m_product"
+	"product-catalog/internal/pkg/clock"
 )
 
 // SpannerReadModel implements contracts.ProductReadModel.
@@ -19,12 +20,14 @@ import (
 type SpannerReadModel struct {
 	client  *spanner.Client
 	pricing *services.PricingCalculator
+	clock   clock.Clock
 }
 
-func NewReadModel(client *spanner.Client) *SpannerReadModel {
+func NewReadModel(client *spanner.Client, clk clock.Clock) *SpannerReadModel {
 	return &SpannerReadModel{
 		client:  client,
 		pricing: services.NewPricingCalculator(),
+		clock:   clk,
 	}
 }
 
@@ -43,7 +46,7 @@ func (rm *SpannerReadModel) GetByID(ctx context.Context, id string) (*contracts.
 		return nil, err
 	}
 
-	return rm.toView(dbRow, time.Now().UTC())
+	return rm.toView(dbRow, rm.clock.Now())
 }
 
 func (rm *SpannerReadModel) List(ctx context.Context, f contracts.ListFilter) ([]*contracts.ProductView, error) {
@@ -63,7 +66,7 @@ func (rm *SpannerReadModel) List(ctx context.Context, f contracts.ListFilter) ([
 	iter := rm.client.Single().Query(ctx, stmt)
 	defer iter.Stop()
 
-	now := time.Now().UTC()
+	now := rm.clock.Now()
 	var views []*contracts.ProductView
 
 	for {

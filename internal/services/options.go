@@ -29,7 +29,7 @@ func (o *Options) ProductHandler() *grpcproduct.Handler {
 	r := repo.NewProductRepo(o.SpannerClient)
 	out := repo.NewOutboxRepo()
 	c := committer.New(o.SpannerClient)
-	rm := repo.NewReadModel(o.SpannerClient)
+	rm := repo.NewReadModel(o.SpannerClient, o.Clock)
 
 	return grpcproduct.NewHandler(
 		grpcproduct.Commands{

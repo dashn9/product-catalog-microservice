@@ -55,10 +55,12 @@ func setupTestEnv(t *testing.T) (*testEnv, func()) {
 
 	clk := clock.StaticClock{T: time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC)}
 
+	truncateAll(t, client)
+
 	r := repo.NewProductRepo(client)
 	out := repo.NewOutboxRepo()
 	c := committer.New(client)
-	rm := repo.NewReadModel(client)
+	rm := repo.NewReadModel(client, clk)
 
 	env := &testEnv{
 		client:          client,
@@ -213,6 +215,15 @@ func mustCreateProduct(t *testing.T, env *testEnv, name, category string, numera
 func mustActivate(t *testing.T, env *testEnv, id string) {
 	t.Helper()
 	err := env.activateProduct.Execute(context.Background(), activate_product.Request{ProductID: id})
+	require.NoError(t, err)
+}
+
+func truncateAll(t *testing.T, client *spanner.Client) {
+	t.Helper()
+	_, err := client.Apply(context.Background(), []*spanner.Mutation{
+		spanner.Delete("products", spanner.AllKeys()),
+		spanner.Delete("outbox_events", spanner.AllKeys()),
+	})
 	require.NoError(t, err)
 }
 
